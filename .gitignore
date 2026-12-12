@@ -1,0 +1,58 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
+# --- Streamlit ---
+# Ignore local secrets (API keys, database passwords)
+.streamlit/secrets.toml
+# Uncomment the line below if you do NOT want to share your theme/server config
+# .streamlit/config.toml
+
+# --- Environment Variables ---
+.env
+.env.*
+!.env.example
+
+# --- Virtual Environments ---
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# --- Python Cache & Compiled Files ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# --- Distribution / Packaging ---
+build/
+dist/
+eggs/
+*.egg-info/
+*.egg
+wheels/
+
+# --- Testing, Coverage & Linters ---
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# --- Jupyter Notebooks ---
+.ipynb_checkpoints/
+
+# --- IDEs & Editors ---
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# --- OS Generated Files ---
+.DS_Store
+Thumbs.db
