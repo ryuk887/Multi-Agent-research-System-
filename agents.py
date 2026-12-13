@@ -1,4 +1,8 @@
 from langchain.agents import create_agent
+from langchain.agents.middleware import (
+    ModelCallLimitMiddleware,
+    ToolCallLimitMiddleware,
+)
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -19,7 +23,14 @@ def build_search_agent():
         model = llm,
         tools= [web_search],
         system_prompt="To search, call tavily_search with one argument, query, "
-                      "a plain-text search string. Never pass cursor or id.",
+                      "a plain-text search string. Never pass cursor or id. "
+                      "Search at most 3 times, then stop and summarize the findings "
+                      "with their URLs, even if they are incomplete.",
+        middleware=[
+            ToolCallLimitMiddleware(tool_name="tavily_search", run_limit=3,
+                                    exit_behavior="continue"),
+            ModelCallLimitMiddleware(run_limit=6, exit_behavior="end"),
+        ],
     )
 
 #2nd agent 
@@ -29,7 +40,13 @@ def build_reader_agent():
         model = llm,
         tools = [scrape_url],
         system_prompt="To read a page, call scrape_url with the full URL "
-                      "as a string. Never pass cursor or id.",
+                      "as a string. Never pass cursor or id. "
+                      "Try at most 2 URLs, then stop and report what you found.",
+        middleware=[
+            ToolCallLimitMiddleware(tool_name="scrape_url", run_limit=2,
+                                    exit_behavior="continue"),
+            ModelCallLimitMiddleware(run_limit=4, exit_behavior="end"),
+        ],
     )
 
 

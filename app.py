@@ -311,6 +311,23 @@ def step_card(num: str, title: str, state: str, desc: str = ""):
     """, unsafe_allow_html=True)
 
 
+def stop_run():
+    st.session_state.running = False
+    st.session_state.done = False
+
+
+def run_agent(agent, prompt, status):
+    """Stream the agent so Stop can take effect between steps."""
+    answer = ""
+    for step in agent.stream({"messages": [("user", prompt)]}, stream_mode="values"):
+        msg = step["messages"][-1]
+        calls = getattr(msg, "tool_calls", None)
+        status.caption(f"Calling {calls[0]['name']}…" if calls else "Thinking…")
+        answer = msg.content
+    status.empty()
+    return answer
+
+
 # ── Session state init ────────────────────────────────────────────────────────
 for key in ("results", "running", "done"):
     if key not in st.session_state:
@@ -342,7 +359,10 @@ with col_input:
         key="topic_input",
         label_visibility="visible",
     )
-    run_btn = st.button("⚡  Run Research Pipeline", use_container_width=True)
+    run_btn = st.button("⚡  Run Research Pipeline", use_container_width=True,
+                        disabled=st.session_state.running)
+    if st.session_state.running:
+        st.button("⏹  Stop", on_click=stop_run, use_container_width=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
     # Example chips
@@ -405,54 +425,46 @@ if run_btn:
         st.rerun()
 
 if st.session_state.running and not st.session_state.done:
-    results = {}
+    results = st.session_state.results
     topic_val = st.session_state.topic_input
+    status = st.empty()
+    preview = st.empty()
 
-    # ── Step 1: Search ──
-    with st.spinner("🔍  Search Agent is working…"):
-        search_agent = build_search_agent()
-        sr = search_agent.invoke({
-            "messages": [("user", f"Find recent, reliable and detailed information about: {topic_val}")]
-        })
-        results["search"] = sr["messages"][-1].content
-        st.session_state.results = dict(results)
-    st.rerun() if False else None   # keep inline for now
+    try:
+        with st.spinner("🔍  Search Agent is working…"):
+            results["search"] = run_agent(
+                build_search_agent(),
+                f"Find recent, reliable and detailed information about: {topic_val}",
+                status,
+            )
 
-    # ── Step 2: Reader ──
-    with st.spinner("📄  Reader Agent is scraping top resources…"):
-        reader_agent = build_reader_agent()
-        rr = reader_agent.invoke({
-            "messages": [("user",
+        with st.spinner("📄  Reader Agent is scraping top resources…"):
+            results["reader"] = run_agent(
+                build_reader_agent(),
                 f"Based on the following search results about '{topic_val}', "
                 f"pick the most relevant URL and scrape it for deeper content.\n\n"
-                f"Search Results:\n{results['search'][:800]}"
-            )]
-        })
-        results["reader"] = rr["messages"][-1].content
-        st.session_state.results = dict(results)
+                f"Search Results:\n{results['search'][:2000]}",
+                status,
+            )
 
-    # ── Step 3: Writer ──
-    with st.spinner("✍️  Writer is drafting the report…"):
-        research_combined = (
-            f"SEARCH RESULTS:\n{results['search']}\n\n"
-            f"DETAILED SCRAPED CONTENT:\n{results['reader']}"
-        )
-        results["writer"] = writer_chain.invoke({
-            "topic": topic_val,
-            "research": research_combined
-        })
-        st.session_state.results = dict(results)
+        with st.spinner("✍️  Writer is drafting the report…"):
+            results["writer"] = preview.write_stream(writer_chain.stream({
+                "topic": topic_val,
+                "research": f"SEARCH RESULTS:\n{results['search']}\n\n"
+                            f"DETAILED SCRAPED CONTENT:\n{results['reader']}",
+            }))
 
-    # ── Step 4: Critic ──
-    with st.spinner("🧐  Critic is reviewing the report…"):
-        results["critic"] = critic_chain.invoke({
-            "report": results["writer"]
-        })
-        st.session_state.results = dict(results)
-
-    st.session_state.running = False
-    st.session_state.done = True
-    st.rerun()
+        with st.spinner("🧐  Critic is reviewing the report…"):
+            results["critic"] = preview.write_stream(
+                critic_chain.stream({"report": results["writer"]})
+            )
+    except Exception as e:
+        st.session_state.running = False  # otherwise the next rerun starts over
+        st.error(f"The run failed: {e}")
+    else:
+        st.session_state.running = False
+        st.session_state.done = True
+        st.rerun()
 
 
 # ── Results display ───────────────────────────────────────────────────────────

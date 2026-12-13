@@ -2,9 +2,6 @@ langchain>=1.0,<2
 langchain-core>=1.0,<2
 langchain-community
 langchain-groq>=0.1.0
-langgraph-sdk==0.4.15
-langsmith==0.16.10
-orjson==3.13.0
 groq>=0.9.0
 tavily-python>=0.3.0
 streamlit
